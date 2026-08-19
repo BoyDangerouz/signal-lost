@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>SIGNAL LOST</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      font-family: 'Courier New', monospace;
+      color: #fff;
+    }
+
+    canvas#glCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* ── HUD ── */
+    #hud {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* Battery (top-left) */
+    #battery-panel {
+      position: absolute;
+      top: 20px; left: 20px;
+      width: 200px;
+    }
+
+    #battery-label {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: #888;
+      margin-bottom: 5px;
+    }
+
+    #battery-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    #battery-fill {
+      height: 100%;
+      width: 100%;
+      background: #aaff88;
+      transition: background 1s;
+    }
+
+    #battery-pct {
+      font-size: 10px;
+      color: #666;
+      margin-top: 4px;
+      text-align: right;
+    }
+
+    /* Danger indicator (top-center) */
+    #danger {
+      position: absolute;
+      top: 18px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 4px;
+      color: #cc2222;
+      opacity: 0;
+      transition: opacity 0.3s;
+      text-align: center;
+    }
+
+    #danger.near    { opacity: 0.5; }
+    #danger.close   { opacity: 0.85; animation: pulse 0.6s ease-in-out infinite; }
+    #danger.critical { opacity: 1.0; animation: pulse 0.25s ease-in-out infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1.0; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255,255,255,0.5);
+    }
+
+    #crosshair::before { width: 1px; height: 14px; left: 0; top: -7px; }
+    #crosshair::after  { width: 14px; height: 1px; left: -7px; top: 0; }
+
+    /* Message */
+    #message {
+      position: absolute;
+      bottom: 70px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      letter-spacing: 1px;
+      color: rgba(255,255,255,0.6);
+      background: rgba(0,0,0,0.6);
+      padding: 8px 18px;
+      border: 1px solid rgba(255,255,255,0.1);
+      opacity: 0;
+      transition: opacity 0.4s;
+      white-space: nowrap;
+    }
+
+    /* Minimap */
+    #minimap {
+      position: absolute;
+      bottom: 20px; right: 20px;
+      width: 150px; height: 150px;
+      border-radius: 3px;
+      image-rendering: pixelated;
+    }
+
+    /* Controls hint */
+    #controls-hint {
+      position: absolute;
+      bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: rgba(255,255,255,0.2);
+    }
+
+    /* Vignette overlay (dark edges, horror feel) */
+    #vignette {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center,
+        transparent 50%,
+        rgba(0,0,0,0.7) 100%
+      );
+    }
+
+    /* ── Start Screen ── */
+    #start-screen {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    #start-screen h1 {
+      font-size: clamp(32px, 5vw, 60px);
+      letter-spacing: 12px;
+      color: #cc2222;
+      margin-bottom: 8px;
+      text-shadow: 0 0 30px rgba(200,0,0,0.4);
+    }
+
+    #start-screen .sub {
+      font-size: 11px;
+      letter-spacing: 4px;
+      color: #444;
+      margin-bottom: 50px;
+    }
+
+    .story {
+      max-width: 460px;
+      line-height: 2;
+      color: #555;
+      font-size: 12px;
+      text-align: center;
+      margin-bottom: 50px;
+      padding: 0 20px;
+    }
+
+    .story strong { color: #999; }
+
+    #start-btn {
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      letter-spacing: 4px;
+      color: #cc2222;
+      background: transparent;
+      border: 1px solid #cc2222;
+      padding: 14px 36px;
+      cursor: pointer;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+
+    #start-btn:hover {
+      background: rgba(200,0,0,0.1);
+      box-shadow: 0 0 20px rgba(200,0,0,0.2);
+    }
+
+    .key-row {
+      display: flex; gap: 8px;
+      margin-top: 28px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 400px;
+    }
+
+    .key-hint {
+      font-size: 9px;
+      letter-spacing: 1px;
+      color: #333;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      padding: 5px 10px;
+    }
+
+    /* ── End Screen ── */
+    #end-screen {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    #end-title {
+      font-size: clamp(28px, 4vw, 52px);
+      letter-spacing: 6px;
+      margin-bottom: 14px;
+    }
+
+    #end-subtitle {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: #444;
+      margin-bottom: 50px;
+    }
+
+    #restart-btn {
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #666;
+      background: transparent;
+      border: 1px solid #333;
+      padding: 12px 28px;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    #restart-btn:hover { color: #aaa; border-color: #666; }
+  </style>
+</head>
+<body>
+
+  <canvas id="glCanvas"></canvas>
+
+  <!-- Full-screen vignette overlay -->
+  <div id="vignette"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+
+    <div id="battery-panel">
+      <div id="battery-label">TORCH BATTERY</div>
+      <div id="battery-track"><div id="battery-fill"></div></div>
+      <div id="battery-pct">100%</div>
+    </div>
+
+    <div id="danger">⬛ IT IS NEAR ⬛</div>
+
+    <div id="crosshair"></div>
+
+    <div id="message"></div>
+
+    <canvas id="minimap" width="150" height="150"></canvas>
+
+    <div id="controls-hint">W A S D — MOVE &nbsp;|&nbsp; MOUSE — LOOK &nbsp;|&nbsp; CLICK / F — PUNCH &nbsp;|&nbsp; CLICK CANVAS TO LOCK MOUSE</div>
+
+    <!-- Punch / stun readout -->
+    <div id="punch-ready" style="
+      position:absolute; bottom:48px; left:50%;
+      transform:translateX(-50%);
+      font-size:10px; letter-spacing:3px;
+      color:rgba(255,180,80,0.7);
+      opacity:0; transition:opacity 0.3s;">
+      PUNCH READY — CLICK OR F
+    </div>
+
+  </div>
+
+  <!-- Start Screen -->
+  <div id="start-screen">
+    <h1>SIGNAL LOST</h1>
+    <div class="sub">a horror maze</div>
+    <div class="story">
+      You are a maintenance technician trapped in <strong>Sub-Level 7</strong>
+      of the Creston Research Facility. The lights are gone.
+      Your torch battery is failing. Something has been <strong>following you</strong>
+      through these corridors for the last hour.
+      <br><br>
+      Find the <strong>emergency exit</strong> before it finds you.
+    </div>
+    <button id="start-btn">Enter the Dark</button>
+    <div class="key-row">
+      <span class="key-hint">W A S D — move</span>
+      <span class="key-hint">mouse — look</span>
+      <span class="key-hint">click canvas — lock mouse</span>
+    </div>
+  </div>
+
+  <!-- End Screen -->
+  <div id="end-screen">
+    <div id="end-title"></div>
+    <div id="end-subtitle"></div>
+    <button id="restart-btn">Try Again</button>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gl-matrix/2.8.1/gl-matrix-min.js"></script>
+
+  <script src="js/shaders.js"></script>
+  <script src="js/camera.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/maze.js"></script>
+  <script src="js/monster.js"></script>
+  <script src="js/minimap.js"></script>
+  <script src="js/gltf-loader.js"></script>        
+  <script src="js/skinning-shaders.js"></script>    
+  <script src="js/animated-monster.js"></script> 
+  <script src="js/main.js"></script>
+
+</body>
+</html>
